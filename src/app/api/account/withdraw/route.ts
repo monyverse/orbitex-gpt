@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verify } from "jsonwebtoken";
 import { v4 as uuidv4 } from "uuid";
+import { genericRateLimiter, consumeOrThrow } from "@/lib/redisRate";
 
 function getUserEmailFromAccess(req: NextRequest) {
   const cookie = req.headers.get("cookie") || "";
@@ -14,6 +15,13 @@ function getUserEmailFromAccess(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const email = getUserEmailFromAccess(req);
   if (!email) return new Response(JSON.stringify({ error: "unauthenticated" }), { status: 401 });
+  const ipHeader = req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || 'unknown';
+  const ip = (ipHeader || 'unknown').split(',')[0].trim();
+  try {
+    await consumeOrThrow(genericRateLimiter('rl_account_writes', 30, 60), `withdraw:${email}:${ip}`);
+  } catch (e) {
+    return new Response(JSON.stringify({ error: 'rate_limited' }), { status: 429 });
+  }
   const { asset, amount } = await req.json();
   const user = await prisma.user.findUnique({ where: { email } });
   if (!user) return new Response(JSON.stringify({ error: "no user" }), { status: 404 });

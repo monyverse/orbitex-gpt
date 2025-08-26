@@ -54,7 +54,7 @@ const useOrbitex = create<OrbitexState>()(persist((set, get) => ({
   dark: true,
   setPair: (p) => set({ pair: p }),
   toggleDark: () => set({ dark: !get().dark }),
-})), { name: 'orbitex-store', version: 1, storage: createJSONStorage(() => localStorage), partialize: (s) => ({ dark: s.dark, pair: s.pair }) }));
+}), { name: 'orbitex-store', version: 1, storage: createJSONStorage(() => localStorage), partialize: (s) => ({ dark: s.dark, pair: s.pair }) }));
 
 function useSimulateTicks() {
   const { pair } = useOrbitex();

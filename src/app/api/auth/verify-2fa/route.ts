@@ -3,10 +3,18 @@ import { NextRequest } from "next/server";
 import speakeasy from "speakeasy";
 import { prisma } from '@/lib/prisma';
 import { sign } from 'jsonwebtoken';
+import { genericRateLimiter, consumeOrThrow } from '@/lib/redisRate';
 const JWT_SECRET = process.env.ORBITEX_JWT_SECRET || 'dev_secret_change_me';
 
 export async function POST(req: NextRequest) {
   try {
+    const ipHeader = req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || 'unknown';
+    const ip = (ipHeader || 'unknown').split(',')[0].trim();
+    try {
+      await consumeOrThrow(genericRateLimiter('rl_2fa', 10, 60), `2fa:${ip}`);
+    } catch (e) {
+      return new Response(JSON.stringify({ error: 'rate_limited' }), { status: 429 });
+    }
     const { preAuth, token } = await req.json();
     const sess = await prisma.session.findUnique({ where: { id: preAuth } });
     if (!sess) return new Response(JSON.stringify({ error: 'invalid_pre' }), { status: 401 });

@@ -111,9 +111,9 @@ export function revokeApiKey(id: string, email: string) {
 }
 
 export function getBalances(email: string) {
-  const rows = db.prepare('SELECT asset, amount FROM balances WHERE user_email = ?').all(email);
-  const out:any = {};
-  rows.forEach(r => out[r.asset] = r.amount);
+  const rows: any[] = db.prepare('SELECT asset, amount FROM balances WHERE user_email = ?').all(email) as any[];
+  const out: any = {};
+  rows.forEach((r: any) => (out[r.asset] = r.amount));
   return out;
 }
 export function upsertBalance(email: string, asset: string, amount: number) {

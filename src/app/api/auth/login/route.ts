@@ -4,15 +4,19 @@ import { prisma } from '@/lib/prisma';
 import { v4 as uuidv4 } from 'uuid';
 import { sign } from 'jsonwebtoken';
 import { compareSync } from 'bcryptjs';
-import { checkLimit } from '@/lib/rateLimiter';
+import { loginRateLimiter, consumeOrThrow } from '@/lib/redisRate';
 
 const JWT_SECRET = process.env.ORBITEX_JWT_SECRET || 'dev_secret_change_me';
 
 export async function POST(req: NextRequest) {
   try {
-    const ip = req.headers.get('x-forwarded-for') || 'unknown';
-    const rl = checkLimit('login:' + ip, 10, 60_000);
-    if (!rl.allowed) return new Response(JSON.stringify({ error: 'rate_limited' }), { status: 429 });
+    const ipHeader = req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || 'unknown';
+    const ip = (ipHeader || 'unknown').split(',')[0].trim();
+    try {
+      await consumeOrThrow(loginRateLimiter, ip || 'unknown');
+    } catch (e) {
+      return new Response(JSON.stringify({ error: 'rate_limited' }), { status: 429 });
+    }
 
     const { email, password } = await req.json();
     const user = await prisma.user.findUnique({ where: { email } });

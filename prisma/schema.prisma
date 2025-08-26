@@ -21,6 +21,8 @@ model User {
   Balances       Balance[]
   Transactions   Transaction[]
   Sessions       Session[]
+  pwResets       PwReset[]     
+  emailConfirms  EmailConfirm[]
 }
 
 model ApiKey {

@@ -62,7 +62,11 @@ export function renderTemplate(name: string, vars: Record<string, any>) {
   try {
     const p = path.join(TEMPLATES_DIR, name + ".html");
     let html = fs.readFileSync(p, "utf-8");
-    Object.entries(vars).forEach(([k,v]) => { html = html.replace(new RegExp(`{{\s*${k}\s*}}`, "g"), String(v)); });
+    Object.entries(vars).forEach(([k,v]) => {
+      // match {{ var }} with optional whitespace
+      const re = new RegExp(`{{\\s*${k}\\s*}}`, "g");
+      html = html.replace(re, String(v));
+    });
     return html;
   } catch(e) { return ""; }
 }

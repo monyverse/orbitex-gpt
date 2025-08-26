@@ -11,19 +11,23 @@ export async function middleware(req: NextRequest) {
   if (!isProtected) return NextResponse.next();
 
   const cookie = req.headers.get('cookie') || '';
-  const m = cookie.match(/orbitex_access=([^;]+)/);
-  if (!m) {
+  const accessMatch = cookie.match(/orbitex_access=([^;]+)/);
+  const refreshMatch = cookie.match(/orbitex_refresh=([^;]+)/);
+  if (!accessMatch || !refreshMatch) {
     const url = req.nextUrl.clone();
     url.pathname = '/auth/login';
     return NextResponse.redirect(url);
   }
   try {
-    const payload:any = verify(decodeURIComponent(m[1]), process.env.ORBITEX_JWT_SECRET || 'dev_secret_change_me');
+    const payload:any = verify(decodeURIComponent(accessMatch[1]), process.env.ORBITEX_JWT_SECRET || 'dev_secret_change_me');
     const email = payload?.email;
     if (!email) throw new Error('no email');
-    // verify session exists (refresh session) or user exists
-    const user = await prisma.user.findUnique({ where: { email } });
-    if (!user) throw new Error('no user');
+    // verify session exists with refresh cookie in DB
+    const refreshId = decodeURIComponent(refreshMatch[1]);
+    const session = await prisma.session.findUnique({ where: { id: refreshId } });
+    if (!session) throw new Error('no session');
+    const user = await prisma.user.findUnique({ where: { id: session.userId } });
+    if (!user || user.email !== email) throw new Error('no user');
     // allow
     return NextResponse.next();
   } catch(e) {
