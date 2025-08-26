@@ -32,21 +32,51 @@ type Values = z.infer<typeof schema>;
 export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [requires2fa, setRequires2fa] = useState(false);
+  const [preAuth, setPreAuth] = useState<string | null>(null);
+  const [totp, setTotp] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { email: "", password: "" } });
 
   async function onSubmit(values: Values) {
     setLoading(true);
     try {
-      // Demo only: "persist session" to localStorage
-      const key = mode === "signup" ? "orbitex-user" : "orbitex-session";
-      localStorage.setItem(key, JSON.stringify({ email: values.email, ts: Date.now() }));
-      alert(mode === "signup" ? "Account created (demo)" : "Logged in (demo)");
-      router.push("/terminal");
+      setError(null);
+      if (mode === "signup") {
+        const res = await fetch('/api/auth/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values) });
+        const j = await res.json();
+        if (!res.ok) { setError(j.error || 'Signup failed'); return; }
+        router.push('/terminal');
+        return;
+      }
+      // login flow with potential TOTP
+      const res = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values) });
+      const j = await res.json();
+      if (!res.ok) { setError(j.error || 'Login failed'); return; }
+      if (j.requires2fa && j.preAuth) {
+        setRequires2fa(true);
+        setPreAuth(j.preAuth as string);
+        return;
+      }
+      router.push('/terminal');
     } finally {
       setLoading(false);
     }
   }
 
+  async function verify2fa() {
+    if (!preAuth) return;
+    setLoading(true);
+    try {
+      setError(null);
+      const res = await fetch('/api/auth/verify-2fa', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ preAuth, token: totp }) });
+      const j = await res.json();
+      if (!res.ok) { setError(j.error || 'Invalid code'); return; }
+      router.push('/terminal');
+    } finally {
+      setLoading(false);
+    }
+  }
 
 useEffect(() => {
   const el = document.getElementById("pwd-strength");
@@ -64,20 +94,37 @@ useEffect(() => {
           <CardTitle className="text-lg">{mode === "signup" ? "Create your Orbitex account" : "Welcome back"}</CardTitle>
         </CardHeader>
         <CardContent>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
-            <div>
-              <Label className="text-xs">Email</Label>
-              <Input type="email" {...form.register("email")} />
+          {!requires2fa ? (
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
+              <div>
+                <Label className="text-xs">Email</Label>
+                <Input type="email" {...form.register("email")} />
+              </div>
+              <div>
+                <Label className="text-xs">Password</Label>
+                <Input type="password" {...form.register("password")} />
+              </div>
+              {error ? <div className="text-xs text-red-500">{error}</div> : null}
+              <Button disabled={loading} className="w-full">{loading ? "Please wait..." : (mode === "signup" ? "Create account" : "Log in")}</Button>
+              <Button type="button" variant="outline" className="w-full" onClick={() => router.push(mode === "signup" ? "/auth/login" : "/auth/signup")}> 
+                {mode === "signup" ? "Have an account? Log in" : "New here? Sign up"}
+              </Button>
+            </form>
+          ) : (
+            <div className="space-y-3">
+              <div>
+                <Label className="text-xs">2FA Code</Label>
+                <Input inputMode="numeric" pattern="[0-9]*" value={totp} onChange={(e)=>setTotp(e.target.value)} placeholder="Enter 6-digit code" />
+              </div>
+              {error ? <div className="text-xs text-red-500">{error}</div> : <div className="text-xs text-muted-foreground">Open your authenticator app and enter the code.</div>}
+              <div className="flex gap-2">
+                <Button disabled={loading || !totp} onClick={verify2fa} className="flex-1">Verify</Button>
+                <Button variant="outline" onClick={()=>{ setRequires2fa(false); setPreAuth(null); setTotp(""); }}>
+                  Back
+                </Button>
+              </div>
             </div>
-            <div>
-              <Label className="text-xs">Password</Label>
-              <Input type="password" {...form.register("password")} />
-            </div>
-            <Button disabled={loading} className="w-full">{loading ? "Please wait..." : (mode === "signup" ? "Create account" : "Log in")}</Button>
-            <Button type="button" variant="outline" className="w-full" onClick={() => router.push(mode === "signup" ? "/auth/login" : "/auth/signup")}>
-              {mode === "signup" ? "Have an account? Log in" : "New here? Sign up"}
-            </Button>
-          </form>
+          )}
         </CardContent>
       </Card>
     </div>

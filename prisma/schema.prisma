@@ -23,6 +23,7 @@ model User {
   Sessions       Session[]
   pwResets       PwReset[]     
   emailConfirms  EmailConfirm[]
+  backupCodes    BackupCode[]
 }
 
 model ApiKey {
@@ -75,4 +76,13 @@ model EmailConfirm {
   userId    Int
   token     String
   expiresAt DateTime
+}
+
+model BackupCode {
+  id        String  @id
+  user      User    @relation(fields: [userId], references: [id])
+  userId    Int
+  codeHash  String
+  used      Boolean @default(false)
+  createdAt DateTime @default(now())
 }

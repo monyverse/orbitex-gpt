@@ -26,6 +26,8 @@ export async function middleware(req: NextRequest) {
     const refreshId = decodeURIComponent(refreshMatch[1]);
     const session = await prisma.session.findUnique({ where: { id: refreshId } });
     if (!session) throw new Error('no session');
+    // check expiry
+    if (session.expiresAt && new Date(session.expiresAt).getTime() <= Date.now()) throw new Error('session_expired');
     const user = await prisma.user.findUnique({ where: { id: session.userId } });
     if (!user || user.email !== email) throw new Error('no user');
     // allow
